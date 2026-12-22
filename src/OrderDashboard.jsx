@@ -38,25 +38,36 @@ function hasTag(order, expectedTag) {
   return tags.some((tag) => tag.trim() === expectedTag)
 }
 
-function PickingStatus({ order }) {
-  const pickedAt = getNoteAttribute(order, 'pick_list_picked_at')
+function getPickingProgress(order) {
   const partialAt = getNoteAttribute(order, 'pick_list_partial_at')
+  if (hasTag(order, 'PLP-PARTIAL') || partialAt) {
+    return { status: 'partial', timestamp: partialAt }
+  }
+
+  const pickedAt = getNoteAttribute(order, 'pick_list_picked_at')
+  if (hasTag(order, 'PLP-PICKED') || pickedAt) {
+    return { status: 'picked', timestamp: pickedAt }
+  }
+
+  return { status: 'unpicked' }
+}
+
+function PickingStatus({ order, progress }) {
+  const { status, timestamp } = progress
   const printedAt = getNoteAttribute(order, 'pick_list_printed_at')
   const pickSummary = getNoteAttribute(order, 'pick_list_summary')
-  const wasPicked = hasTag(order, 'PLP-PICKED') || Boolean(pickedAt)
-  const wasPartiallyPicked = hasTag(order, 'PLP-PARTIAL') || Boolean(partialAt)
   const wasPrinted = hasTag(order, 'PLP') || Boolean(printedAt)
 
-  if (!wasPicked && !wasPartiallyPicked && !wasPrinted) {
+  if (status === 'unpicked' && !wasPrinted) {
     return <span className="muted-text">Not started</span>
   }
 
   return (
     <div className="picking-statuses">
-      {wasPartiallyPicked ? (
+      {status === 'partial' ? (
         <>
           <span className="picking-status picking-status--partial" title={pickSummary || undefined}>
-            {formatPickingStatus('Partially picked', partialAt)}
+            {formatPickingStatus('Partially picked', timestamp)}
           </span>
           {pickSummary ? (
             <details className="picking-status-details">
@@ -65,9 +76,9 @@ function PickingStatus({ order }) {
             </details>
           ) : null}
         </>
-      ) : wasPicked ? (
+      ) : status === 'picked' ? (
         <span className="picking-status picking-status--picked">
-          {formatPickingStatus('Picked', pickedAt)}
+          {formatPickingStatus('Picked', timestamp)}
         </span>
       ) : null}
       {wasPrinted ? (
@@ -121,15 +132,26 @@ function OrderDashboard({ workflow = 'print', onBack, onSelectOrders }) {
     () => orders.filter((order) => selectedIdSet.has(order.id)),
     [orders, selectedIdSet],
   )
+  const pickingProgress = useMemo(
+    () => orders.map(getPickingProgress),
+    [orders],
+  )
+  const unpickedIds = orders.filter((_, index) => pickingProgress[index].status === 'unpicked').map((order) => order.id)
+  const partialIds = orders.filter((_, index) => pickingProgress[index].status === 'partial').map((order) => order.id)
+
+  function replaceSelection(ids) {
+    lastSelectedIndex.current = null
+    setSelectedIds(ids)
+  }
 
   const updateSelection = useCallback((index, checked, useRange) => {
+    const anchor = lastSelectedIndex.current
     setSelectedIds((currentIds) => {
       const nextIds = new Set(currentIds)
-      const hasAnchor = lastSelectedIndex.current !== null
 
-      if (useRange && hasAnchor) {
-        const start = Math.min(lastSelectedIndex.current, index)
-        const end = Math.max(lastSelectedIndex.current, index)
+      if (useRange && anchor !== null) {
+        const start = Math.min(anchor, index)
+        const end = Math.max(anchor, index)
         orders.slice(start, end + 1).forEach((order) => {
           if (checked) nextIds.add(order.id)
           else nextIds.delete(order.id)
@@ -179,16 +201,27 @@ function OrderDashboard({ workflow = 'print', onBack, onSelectOrders }) {
             <div className="selection-actions">
               <Button
                 variant="plain"
-                onClick={() => {
-                  setSelectedIds(allSelected ? [] : orders.map((order) => order.id))
-                  lastSelectedIndex.current = null
-                }}
+                onClick={() => replaceSelection(allSelected ? [] : orders.map((order) => order.id))}
                 disabled={loading || orders.length === 0}
               >
                 {allSelected ? 'Deselect all' : 'Select all'}
               </Button>
+              {isMobileWorkflow ? (
+                <Button
+                  variant="plain"
+                  onClick={() => replaceSelection(unpickedIds)}
+                  disabled={loading || Boolean(error) || unpickedIds.length === 0}
+                >
+                  Select all unpicked
+                </Button>
+              ) : null}
+              {isMobileWorkflow && !loading && !error && partialIds.length > 0 ? (
+                <Button variant="plain" onClick={() => replaceSelection(partialIds)}>
+                  Select all partial
+                </Button>
+              ) : null}
               {selectedIds.length > 0 && !allSelected ? (
-                <Button variant="plain" onClick={() => setSelectedIds([])}>Clear selection</Button>
+                <Button variant="plain" onClick={() => replaceSelection([])}>Clear selection</Button>
               ) : null}
             </div>
             <span className="selection-count" aria-live="polite">
@@ -269,7 +302,7 @@ function OrderDashboard({ workflow = 'print', onBack, onSelectOrders }) {
                           </Badge>
                         </td>
                         <td>
-                          <PickingStatus order={order} />
+                          <PickingStatus order={order} progress={pickingProgress[index]} />
                         </td>
                       </tr>
                     )

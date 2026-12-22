@@ -215,8 +215,10 @@ input {
 
 .selection-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem 0.75rem;
   min-height: 3.25rem;
   padding: 0.5rem 1rem;
   border-bottom: 1px solid #e1e3e5;
@@ -228,6 +230,10 @@ input {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+}
+
+.selection-actions {
+  flex-wrap: wrap;
 }
 
 .selection-count,
