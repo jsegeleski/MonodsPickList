@@ -1,71 +1,68 @@
-import axios from 'axios';
+import axios from 'axios'
+
+const PICKING_LOCATION_ID = 'gid://shopify/Location/70063096051'
+
+const INVENTORY_QUERY = `
+  query PickListInventory($filter: String!, $locationId: ID!) {
+    inventoryItems(first: 1, query: $filter) {
+      nodes {
+        sku
+        inventoryLevel(locationId: $locationId) {
+          quantities(names: ["on_hand"]) {
+            name
+            quantity
+          }
+        }
+      }
+    }
+  }
+`
+
+async function fetchOnHandQuantity(sku) {
+  try {
+    const { data } = await axios.post(
+      `https://${process.env.SHOPIFY_STORE_DOMAIN}/admin/api/2026-01/graphql.json`,
+      {
+        query: INVENTORY_QUERY,
+        variables: {
+          filter: `sku:${JSON.stringify(sku.trim())}`,
+          locationId: PICKING_LOCATION_ID,
+        },
+      },
+      {
+        headers: { 'X-Shopify-Access-Token': process.env.SHOPIFY_ADMIN_API_TOKEN },
+        timeout: 8000,
+      },
+    )
+    if (data.errors?.length) {
+      console.warn('Shopify rejected pick list inventory lookup:', data.errors.map((error) => error.extensions?.code || error.message))
+      return null
+    }
+
+    const item = data.data?.inventoryItems?.nodes?.[0]
+    if (item?.sku?.trim().toUpperCase() !== sku.trim().toUpperCase()) return null
+
+    const onHand = item.inventoryLevel?.quantities?.find(({ name }) => name === 'on_hand')?.quantity
+    return Number.isInteger(onHand) ? onHand : null
+  } catch (error) {
+    console.warn('Pick list inventory lookup failed:', error.response?.status ?? error.code ?? 'unknown error')
+    return null
+  }
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
-    return res.status(405).send('Method not allowed');
+    return res.status(405).send('Method not allowed')
   }
 
-  const { skus } = req.body;
-
-  if (!Array.isArray(skus) || skus.length === 0) {
-    return res.status(400).send('Invalid or missing "skus" array');
+  const { skus } = req.body || {}
+  if (!Array.isArray(skus) || skus.length === 0 || skus.some((sku) => typeof sku !== 'string' || !sku.trim())) {
+    return res.status(400).send('Invalid or missing "skus" array')
   }
 
-  // ✅ Function to fetch on_hand quantity by SKU
-  async function fetchOnHandQuantity(sku) {
-    const response = await axios.post(
-      `https://${process.env.SHOPIFY_STORE_DOMAIN}/admin/api/2023-04/graphql.json`,
-      {
-        query: `
-        {
-          inventoryItems(first: 1, query: "sku:${sku}") {
-            edges {
-              node {
-                inventoryLevels(first: 5) {
-                  edges {
-                    node {
-                      location {
-                        name
-                      }
-                      quantities(names: ["on_hand"]) {
-                        name
-                        quantity
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-        `
-      },
-      {
-        headers: {
-          'X-Shopify-Access-Token': process.env.SHOPIFY_ADMIN_API_TOKEN,
-          'Content-Type': 'application/json',
-        },
-      }
-    );
-
-    const levels = response.data.data?.inventoryItems?.edges?.[0]?.node?.inventoryLevels?.edges || [];
-    const match = levels.find(l => l.node.location.name === '129 Banff Avenue');
-    const onHandObj = match?.node?.quantities?.find(q => q.name === 'on_hand');
-
-    return onHandObj?.quantity ?? 0;
-  }
-
-  try {
-    const enriched = await Promise.all(
-      skus.map(async (sku) => {
-        const onHand = await fetchOnHandQuantity(sku);
-        return { sku, onHand };
-      })
-    );
-
-    res.status(200).json(enriched);
-  } catch (err) {
-    console.error('❌ Pick List Error:', err.message);
-    res.status(500).send('Pick list lookup failed');
-  }
+  const inventory = await Promise.all(skus.map(async (sku) => ({
+    sku,
+    onHand: await fetchOnHandQuantity(sku),
+  })))
+  return res.status(200).json(inventory)
 }

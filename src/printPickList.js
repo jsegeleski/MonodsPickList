@@ -45,7 +45,9 @@ function renderProductRow(item) {
       <td class="print-pick-cell">
         <div class="print-picked-box"><span class="write-line"></span><span>of <strong>${escapeHtml(item.quantity)}</strong></span></div>
       </td>
-      <td class="print-stock-cell"><strong>${escapeHtml(item.stock)}</strong><span>on hand</span></td>
+      <td class="print-stock-cell">${item.stock == null
+        ? '<span>Unavailable</span>'
+        : `<strong>${escapeHtml(item.stock)}</strong><span>on hand</span>`}</td>
     </tr>
   `
 }

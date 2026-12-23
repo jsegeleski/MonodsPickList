@@ -758,6 +758,10 @@ input {
   font-size: 1.2rem;
 }
 
+.mobile-facts .mobile-stock-unavailable {
+  font-size: 0.78rem;
+}
+
 .mobile-orders {
   margin: 0.9rem 0.25rem 0.25rem;
   padding: 0.7rem 0;

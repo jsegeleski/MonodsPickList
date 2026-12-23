@@ -426,7 +426,7 @@ function MobilePicker({ selectedOrders, onBack, onHome }) {
 
             <div className="mobile-facts">
               <div><span>To pick</span><strong>{currentItem.quantity}</strong></div>
-              <div><span>On hand</span><strong>{currentItem.stock}</strong></div>
+              <div><span>On hand</span><strong className={currentItem.stock == null ? 'mobile-stock-unavailable' : undefined}>{currentItem.stock ?? 'Unavailable'}</strong></div>
             </div>
 
             <div className="mobile-pick-actions">

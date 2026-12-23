@@ -53,7 +53,7 @@ export default async function handler(req, res) {
     // Step 5: Merge inventory data with pick list
     const enriched = pickList.map(item => {
       const match = inventory.find(i => i.sku === item.sku)
-      return { ...item, onHand: match?.onHand ?? 0 }
+      return { ...item, onHand: match?.onHand ?? null }
     })
 
     res.json(enriched)

@@ -93,13 +93,13 @@ export default function usePickListData(selectedOrders) {
         return
       }
 
-      const skus = [...new Set(pickItems.map((item) => item.sku).filter(Boolean))]
+      const skus = [...new Set(pickItems.map((item) => item.sku.trim()).filter(Boolean))]
       const variantIds = [...new Set(pickItems.map((item) => item.variant_id).filter(Boolean))]
       const productIds = [...new Set(pickItems.map((item) => item.product_id).filter(Boolean))]
 
       try {
         const [stockData, imageMap, titleMap] = await Promise.all([
-          skus.length ? postJson('/api/pick-list', { skus }, controller.signal) : [],
+          skus.length ? postJson('/api/pick-list', { skus }, controller.signal).catch(() => []) : [],
           variantIds.length ? postJson('/api/images', { variantIds }, controller.signal) : {},
           productIds.length ? postJson('/api/product-titles', { productIds }, controller.signal) : {},
         ])
@@ -109,7 +109,7 @@ export default function usePickListData(selectedOrders) {
 
         setItems(pickItems.map((item) => ({
           ...item,
-          stock: stockMap[normalizeSku(item.sku)] ?? 0,
+          stock: stockMap[normalizeSku(item.sku)] ?? null,
           image: imageMap[item.variant_id] || FALLBACK_IMAGE,
           productTitle: titleMap[item.product_id]?.title || item.title,
           productType: titleMap[item.product_id]?.productType || 'Uncategorized',

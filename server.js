@@ -2,6 +2,7 @@ import express from 'express'
 import dotenv from 'dotenv'
 import axios from 'axios'
 import cors from 'cors'
+import pickListHandler from './api/pick-list.js'
 import tagOrdersHandler from './api/tag-orders.js'
 
 dotenv.config()
@@ -26,50 +27,6 @@ async function shopifyFetch(query, variables = {}) {
     }
   );
   return response.data;
-}
-
-// 🧠 NEW: Helper to fetch on_hand quantity by SKU
-async function fetchOnHandQuantity(sku) {
-  const response = await axios.post(
-    `https://${process.env.SHOPIFY_STORE_DOMAIN}/admin/api/2023-04/graphql.json`,
-    {
-      query: `
-      {
-        inventoryItems(first: 1, query: "sku:${sku}") {
-          edges {
-            node {
-              inventoryLevels(first: 5) {
-                edges {
-                  node {
-                    location {
-                      name
-                    }
-                    quantities(names: ["on_hand"]) {
-                      name
-                      quantity
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-      `
-    },
-    {
-      headers: {
-        'X-Shopify-Access-Token': process.env.SHOPIFY_ADMIN_API_TOKEN,
-        'Content-Type': 'application/json',
-      },
-    }
-  );
-
-  const levels = response.data.data?.inventoryItems?.edges?.[0]?.node?.inventoryLevels?.edges || [];
-  const match = levels.find(l => l.node.location.name === '129 Banff Avenue');
-  const onHandObj = match?.node?.quantities?.find(q => q.name === 'on_hand');
-
-  return onHandObj?.quantity ?? 0;
 }
 
 // ✅ Original: Fetch orders
@@ -105,28 +62,7 @@ app.get('/api/orders', async (req, res) => {
   }
 })
 
-// ✅ NEW: Get onHand for each SKU in a list
-app.post('/api/pick-list', async (req, res) => {
-  try {
-    const { skus } = req.body
-
-    if (!Array.isArray(skus) || skus.length === 0) {
-      return res.status(400).send('Invalid or missing "skus" array')
-    }
-
-    const enriched = await Promise.all(
-      skus.map(async (sku) => {
-        const onHand = await fetchOnHandQuantity(sku)
-        return { sku, onHand }
-      })
-    )
-
-    res.json(enriched)
-  } catch (err) {
-    console.error('❌ Pick List Error:', err.message)
-    res.status(500).send('Pick list lookup failed')
-  }
-})
+app.post('/api/pick-list', pickListHandler)
 
 app.post('/api/product-titles', async (req, res) => {
   try {

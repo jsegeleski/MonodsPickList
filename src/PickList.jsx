@@ -174,7 +174,7 @@ function PickList({ selectedOrders, onBack, onHome }) {
                           <span className="picked-line" aria-hidden="true">&nbsp;</span>
                           <span>of <strong>{item.quantity}</strong></span>
                         </div>
-                        <div className="stock-count">{item.stock} on hand</div>
+                        <div className="stock-count">{item.stock == null ? 'Stock unavailable' : `${item.stock} on hand`}</div>
                       </div>
                     </article>
                   ))}
